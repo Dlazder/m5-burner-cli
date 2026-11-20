@@ -1,0 +1,210 @@
+import { randomUUID } from 'node:crypto';
+import type { z } from 'zod';
+import { ApiError, CliError } from './errors.js';
+import {
+	categoriesEnvelope,
+	devicesEnvelope,
+	firmwareDetailEnvelope,
+	firmwareListEnvelope,
+	firmwareVersionsEnvelope,
+	loginEnvelope,
+	userEnvelope,
+} from './types.js';
+
+export type {
+	Category,
+	Device,
+	FirmwareDetail,
+	FirmwareSummary,
+	FirmwareVersion,
+	LoginResult,
+	User,
+} from './types.js';
+
+export type FirmwareSort =
+	| 'LATEST'
+	| 'RECENTLY_UPDATED'
+	| 'MOST_DOWNLOADED'
+	| 'LOWEST_DOWNLOADS'
+	| 'MOST_LIKED';
+
+const DEFAULT_TIMEOUT_MS = 30_000;
+
+type QueryValue = string | number | boolean | null | undefined;
+type QueryParams = Record<string, QueryValue>;
+
+export interface ApiClientOptions {
+	baseUrl: string;
+	token?: string;
+	language: string;
+	timeoutMs?: number;
+}
+
+export class ApiClient {
+	private readonly baseUrl: string;
+	private readonly token?: string;
+	private readonly language: string;
+	private readonly timeoutMs: number;
+
+	constructor(options: ApiClientOptions) {
+		this.baseUrl = options.baseUrl.replace(/\/+$/, '');
+		this.token = options.token;
+		this.language = options.language;
+		this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+	}
+
+	get<T>(path: string, schema: z.ZodType<T>, query?: QueryParams): Promise<T> {
+		return this.request('GET', path, schema, { query });
+	}
+
+	post<T>(path: string, schema: z.ZodType<T>, body?: unknown): Promise<T> {
+		return this.request('POST', path, schema, { body });
+	}
+
+	private async request<T>(
+		method: string,
+		path: string,
+		schema: z.ZodType<T>,
+		options: { query?: QueryParams; body?: unknown } = {},
+	): Promise<T> {
+		const url = this.buildUrl(path, options.query);
+
+		const headers: Record<string, string> = {
+			accept: 'application/json',
+			language: this.language,
+			'x-request-id': randomUUID(),
+			'user-agent': 'm5burner-cli',
+		};
+		if (this.token) headers.authorization = `Bearer ${this.token}`;
+		if (options.body !== undefined) headers['content-type'] = 'application/json';
+
+		let response: Response;
+		try {
+			response = await fetch(url, {
+				method,
+				headers,
+				body: options.body === undefined ? undefined : JSON.stringify(options.body),
+				signal: AbortSignal.timeout(this.timeoutMs),
+			});
+		} catch (error) {
+			const reason = error instanceof Error ? error.message : String(error);
+			const timedOut = error instanceof Error && error.name === 'TimeoutError';
+			throw new CliError(
+				timedOut ? `Request timed out after ${this.timeoutMs} ms: ${method} ${url}` : `Cannot reach ${url}: ${reason}`,
+				{
+					code: timedOut ? 'REQUEST_TIMEOUT' : 'NETWORK_ERROR',
+					exitCode: 4,
+					cause: error,
+				},
+			);
+		}
+
+		const text = await response.text();
+		let payload: unknown;
+		try {
+			payload = text.length === 0 ? undefined : JSON.parse(text);
+		} catch (error) {
+			throw new CliError(`The API returned invalid JSON for ${method} ${url}`, {
+				code: 'INVALID_RESPONSE',
+				exitCode: 4,
+				details: { status: response.status, body: text.slice(0, 500) },
+				cause: error,
+			});
+		}
+
+		const record = isRecord(payload) ? payload : undefined;
+		const apiCode = typeof record?.code === 'number' ? record.code : undefined;
+		const apiMessage = typeof record?.msg === 'string' ? record.msg : '';
+		const requestId = typeof record?.requestId === 'string' ? record.requestId : undefined;
+		const errorCode =
+			isRecord(record?.data) && typeof record.data.errorCode === 'string' ? record.data.errorCode : undefined;
+
+		if (!response.ok || (apiCode !== undefined && apiCode >= 400)) {
+			throw new ApiError(apiMessage || `${response.status} ${response.statusText}`.trim(), {
+				status: response.status >= 400 ? response.status : (apiCode ?? 500),
+				apiCode,
+				errorCode,
+				requestId,
+			});
+		}
+
+		const parsed = schema.safeParse(payload);
+		if (!parsed.success) {
+			throw new CliError(`Unexpected API response shape for ${method} ${url}`, {
+				code: 'INVALID_RESPONSE',
+				exitCode: 4,
+				details: { issues: parsed.error.issues, requestId },
+			});
+		}
+
+		return parsed.data;
+	}
+
+	private buildUrl(path: string, query?: QueryParams): string {
+		const url = new URL(this.baseUrl + path);
+		for (const [key, value] of Object.entries(query ?? {})) {
+			if (value === undefined || value === null || value === '') continue;
+			url.searchParams.set(key, String(value));
+		}
+		return url.toString();
+	}
+}
+
+export interface ListFirmwaresParams {
+	keyword?: string;
+	categoryId?: string;
+	deviceId?: string;
+	official?: boolean;
+	sort?: FirmwareSort;
+	pageNum: number;
+	pageSize: number;
+}
+
+export function listFirmwares(client: ApiClient, params: ListFirmwaresParams) {
+	return client.get('/firmwares', firmwareListEnvelope, {
+		keyword: params.keyword,
+		categoryId: params.categoryId,
+		deviceId: params.deviceId,
+		isOnlyOfficial: params.official,
+		sort: params.sort,
+		pageNum: params.pageNum,
+		pageSize: params.pageSize,
+	});
+}
+
+export function getFirmware(client: ApiClient, firmwareId: string) {
+	return client.get(`/firmwares/${encodeURIComponent(firmwareId)}`, firmwareDetailEnvelope);
+}
+
+export function getFirmwareVersions(client: ApiClient, firmwareId: string) {
+	return client.get(`/firmwares/${encodeURIComponent(firmwareId)}/versions`, firmwareVersionsEnvelope, {
+		scope: 'PUBLIC',
+	});
+}
+
+export function listCategories(client: ApiClient) {
+	return client.get('/firmware-categories', categoriesEnvelope);
+}
+
+export function listDevices(client: ApiClient) {
+	return client.get('/devices', devicesEnvelope);
+}
+
+export interface LoginParams {
+	email: string;
+	password: string;
+	rememberMe: boolean;
+	deviceName: string;
+}
+
+export function login(client: ApiClient, params: LoginParams) {
+	return client.post('/auth/login', loginEnvelope, params);
+}
+
+export function whoami(client: ApiClient) {
+	return client.get('/users/me', userEnvelope);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === 'object' && value !== null;
+}

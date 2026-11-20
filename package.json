@@ -1,0 +1,39 @@
+{
+	"name": "m5-burner-cli",
+	"version": "0.1.0",
+	"description": "Command-line client for the M5Burner firmware registry",
+	"type": "module",
+	"license": "MIT",
+	"bin": {
+		"m5burner": "./dist/main.js",
+		"m5b": "./dist/main.js"
+	},
+	"files": [
+		"dist"
+	],
+	"engines": {
+		"node": ">=22.12.0"
+	},
+	"scripts": {
+		"build": "tsup",
+		"dev": "tsup --watch",
+		"typecheck": "tsc --noEmit",
+		"prepublishOnly": "npm run build"
+	},
+	"keywords": [
+		"m5stack",
+		"m5burner",
+		"firmware",
+		"api",
+		"cli"
+	],
+	"dependencies": {
+		"commander": "^15.1.0",
+		"zod": "^4.6.7"
+	},
+	"devDependencies": {
+		"@types/node": "^22.9.4",
+		"tsup": "^8.5.1",
+		"typescript": "^5.9.3"
+	}
+}
