@@ -107,6 +107,16 @@ const firmwareVersionSchema = z.looseObject({
 	supportedDevices: z.array(deviceSchema).default([]),
 });
 
+const firmwareUploadResultSchema = z.looseObject({
+	operationType: z.string().optional(),
+	firmwareId: numericIdSchema,
+	versionId: numericIdSchema,
+	firmwareName: z.string(),
+	versionName: z.string(),
+	visibility: z.string().optional(),
+	status: z.string().optional(),
+});
+
 const userSchema = z.looseObject({
 	userId: z.string().optional(),
 	email: z.string().optional(),
@@ -126,7 +136,7 @@ const loginResultSchema = z.looseObject({
 });
 
 // Response envelopes
-// Lists:  { code, msg, rows: [...], total, requestId }
+// Lists: { code, msg, rows: [...], total, requestId }
 // Detail: { code, msg, data: {...}, requestId }
 // Errors: { code, msg, data: { errorCode }, requestId }
 
@@ -145,6 +155,7 @@ function listEnvelope<T extends z.ZodType>(row: T) {
 }
 
 export const firmwareDetailEnvelope = detailEnvelope(firmwareDetailSchema);
+export const firmwareUploadEnvelope = detailEnvelope(firmwareUploadResultSchema);
 export const firmwareVersionsEnvelope = detailEnvelope(z.array(firmwareVersionSchema));
 export const userEnvelope = detailEnvelope(userSchema);
 export const loginEnvelope = detailEnvelope(loginResultSchema);
@@ -168,6 +179,7 @@ export type Category = z.infer<typeof categorySchema>;
 export type Device = z.infer<typeof deviceSchema>;
 export type FirmwareSummary = z.infer<typeof firmwareSummarySchema>;
 export type FirmwareDetail = z.infer<typeof firmwareDetailSchema>;
+export type FirmwareUploadResult = z.infer<typeof firmwareUploadResultSchema>;
 export type FirmwareVersion = z.infer<typeof firmwareVersionSchema>;
 export type LoginResult = z.infer<typeof loginResultSchema>;
 export type User = z.infer<typeof userSchema>;

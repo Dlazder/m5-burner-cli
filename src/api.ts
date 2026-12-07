@@ -6,6 +6,7 @@ import {
 	devicesEnvelope,
 	firmwareDetailEnvelope,
 	firmwareListEnvelope,
+	firmwareUploadEnvelope,
 	firmwareVersionsEnvelope,
 	loginEnvelope,
 	userEnvelope,
@@ -16,6 +17,7 @@ export type {
 	Device,
 	FirmwareDetail,
 	FirmwareSummary,
+	FirmwareUploadResult,
 	FirmwareVersion,
 	LoginResult,
 	User,
@@ -61,11 +63,15 @@ export class ApiClient {
 		return this.request('POST', path, schema, { body });
 	}
 
+	postForm<T>(path: string, schema: z.ZodType<T>, form: FormData, timeoutMs?: number): Promise<T> {
+		return this.request('POST', path, schema, { form, timeoutMs });
+	}
+
 	private async request<T>(
 		method: string,
 		path: string,
 		schema: z.ZodType<T>,
-		options: { query?: QueryParams; body?: unknown } = {},
+		options: { query?: QueryParams; body?: unknown; form?: FormData; timeoutMs?: number } = {},
 	): Promise<T> {
 		const url = this.buildUrl(path, options.query);
 
@@ -76,21 +82,23 @@ export class ApiClient {
 			'user-agent': 'm5burner-cli',
 		};
 		if (this.token) headers.authorization = `Bearer ${this.token}`;
-		if (options.body !== undefined) headers['content-type'] = 'application/json';
+		const hasJsonBody = options.form === undefined && options.body !== undefined;
+		if (hasJsonBody) headers['content-type'] = 'application/json';
 
+		const timeoutMs = options.timeoutMs ?? this.timeoutMs;
 		let response: Response;
 		try {
 			response = await fetch(url, {
 				method,
 				headers,
-				body: options.body === undefined ? undefined : JSON.stringify(options.body),
-				signal: AbortSignal.timeout(this.timeoutMs),
+				body: options.form ?? (hasJsonBody ? JSON.stringify(options.body) : undefined),
+				signal: AbortSignal.timeout(timeoutMs),
 			});
 		} catch (error) {
 			const reason = error instanceof Error ? error.message : String(error);
 			const timedOut = error instanceof Error && error.name === 'TimeoutError';
 			throw new CliError(
-				timedOut ? `Request timed out after ${this.timeoutMs} ms: ${method} ${url}` : `Cannot reach ${url}: ${reason}`,
+				timedOut ? `Request timed out after ${timeoutMs} ms: ${method} ${url}` : `Cannot reach ${url}: ${reason}`,
 				{
 					code: timedOut ? 'REQUEST_TIMEOUT' : 'NETWORK_ERROR',
 					exitCode: 4,
@@ -203,6 +211,49 @@ export function login(client: ApiClient, params: LoginParams) {
 
 export function whoami(client: ApiClient) {
 	return client.get('/users/me', userEnvelope);
+}
+
+export type FirmwareVisibility = 'PUBLIC' | 'PRIVATE';
+
+export interface FirmwareUploadInput {
+	firmwareName: string;
+	versionName: string;
+	categoryIds: string[];
+	deviceIds: string[];
+	visibility: FirmwareVisibility;
+	sourceUrl?: string;
+	versionDescription?: string;
+	binFile: Blob;
+	binFileName: string;
+	coverFile?: Blob;
+	coverFileName?: string;
+}
+
+const UPLOAD_TIMEOUT_MS = 5 * 60_000;
+
+function markdownField(value: string | undefined): string | undefined {
+	const content = value?.trim();
+	return content ? JSON.stringify({ format: 'markdown', content }) : undefined;
+}
+
+export function uploadFirmware(client: ApiClient, input: FirmwareUploadInput) {
+	const form = new FormData();
+	form.append('firmwareName', input.firmwareName);
+	form.append('versionName', input.versionName);
+	if (input.sourceUrl) form.append('sourceUrl', input.sourceUrl);
+	form.append('categoryIds', JSON.stringify(input.categoryIds));
+	form.append('deviceIds', JSON.stringify(input.deviceIds));
+
+	const versionDescription = markdownField(input.versionDescription);
+	if (versionDescription) form.append('versionDescription', versionDescription);
+
+	form.append('visibility', input.visibility);
+	form.append('binFile', input.binFile, input.binFileName);
+	if (input.coverFile && input.coverFileName) {
+		form.append('coverFile', input.coverFile, input.coverFileName);
+	}
+
+	return client.postForm('/firmwares', firmwareUploadEnvelope, form, UPLOAD_TIMEOUT_MS);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

@@ -27,7 +27,7 @@ export function resolveGlobals(command: Command): GlobalOptions {
 		});
 	}
 
-	const apiUrl = String(flags.apiUrl ?? process.env.M5BURNER_API_URL ?? DEFAULT_API_URL).trim();
+	const apiUrl = String(flags.apiUrl ?? process.env.M5_BURNER_API_URL ?? DEFAULT_API_URL).trim();
 	if (!isHttpUrl(apiUrl)) {
 		throw new CliError(`Invalid API URL "${apiUrl}"`, {
 			code: 'INVALID_API_URL',
@@ -36,7 +36,7 @@ export function resolveGlobals(command: Command): GlobalOptions {
 		});
 	}
 
-	const token = readToken(flags.token) ?? readToken(process.env.M5BURNER_TOKEN);
+	const token = readToken(flags.token) ?? readToken(process.env.M5_BURNER_TOKEN);
 
 	return {
 		json: Boolean(flags.json),
@@ -53,7 +53,7 @@ export function createClient(globals: GlobalOptions, requireAuth = false): ApiCl
 		throw new CliError('This command requires an access token', {
 			code: 'AUTH_REQUIRED',
 			exitCode: 3,
-			hint: 'Pass --token <token> or set M5BURNER_TOKEN. Get a token with "m5burner auth login".',
+			hint: 'Pass --token <token>, set M5_BURNER_TOKEN, or get a token with "m5burner auth login".',
 		});
 	}
 

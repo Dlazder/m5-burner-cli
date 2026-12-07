@@ -10,7 +10,7 @@ export function registerAuthCommands(program: Command): void {
 	auth
 		.command('login')
 		.description(
-			'Log in and print an access token (the token is not saved). ' +
+			'Log in and print the access token. Use --json for the full API response. ' +
 				'Reads M5_AUTH_EMAIL and M5_AUTH_PASSWORD when flags are omitted.',
 		)
 		.option('--email <email>', 'account email (overrides M5_AUTH_EMAIL)')
@@ -18,7 +18,7 @@ export function registerAuthCommands(program: Command): void {
 			'--password <password>',
 			'password (overrides M5_AUTH_PASSWORD; visible in shell history and process list)',
 		)
-		.option('--remember', 'request a long-lived token')
+		.option('--remember', 'send rememberMe=true (the web UI "Remember login" option)')
 		.option('--device-name <name>', 'device name reported to the API', 'm5-burner-cli')
 		.action(
 			async (
@@ -56,31 +56,12 @@ export function registerAuthCommands(program: Command): void {
 					throw error;
 				});
 
-				const expiresAt =
-					typeof data.expiresIn === 'number'
-						? new Date(Date.now() + data.expiresIn * 1000).toISOString()
-						: undefined;
+				if (globals.json) {
+					presenter.emit(data, () => {});
+					return;
+				}
 
-				presenter.emit(
-					{
-						accessToken: data.accessToken,
-						tokenType: data.tokenType,
-						expiresIn: data.expiresIn,
-						expiresAt,
-						user: data.user ?? null,
-					},
-					() => {
-						const user = data.user;
-						const who = [user?.nickname, user?.email ? `<${user.email}>` : undefined].filter(Boolean).join(' ');
-						presenter.line(who ? `Logged in as ${who}` : 'Logged in.');
-						presenter.line();
-						presenter.line('Access token:');
-						presenter.line(data.accessToken);
-						if (expiresAt) presenter.line(`Expires at: ${expiresAt}`);
-						presenter.line();
-						presenter.line('The token is not saved. Pass it with --token <token> or set M5BURNER_TOKEN.');
-					},
-				);
+				process.stdout.write(`${data.accessToken}\n`);
 			},
 		);
 

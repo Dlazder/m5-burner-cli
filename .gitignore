@@ -5,3 +5,6 @@ dist/
 .env
 .env.*
 !.env.example
+m5-burner-previews
+s3.json
+*.bin

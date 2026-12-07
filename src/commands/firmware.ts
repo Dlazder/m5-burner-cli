@@ -5,12 +5,14 @@ import {
 	listCategories,
 	listDevices,
 	listFirmwares,
+	uploadFirmware,
 	type ApiClient,
 	type FirmwareDetail,
 	type FirmwareSort,
 	type FirmwareSummary,
 } from '../api.js';
 import { CliError } from '../errors.js';
+import { loadFirmwareManifest } from '../manifest.js';
 import { createClient, resolveGlobals } from '../runtime.js';
 import {
 	Presenter,
@@ -124,6 +126,30 @@ export function registerFirmwareCommands(program: Command): void {
 				});
 			},
 		);
+
+	firmware
+		.command('upload')
+		.description('Upload a firmware or a new version from a JSON manifest')
+		.argument('<manifest>', 'path to a JSON manifest')
+		.action(async (manifestPath: string, _flags: unknown, command: Command) => {
+			const globals = resolveGlobals(command);
+			const presenter = new Presenter(globals);
+			const client = createClient(globals, true);
+
+			const input = await loadFirmwareManifest(manifestPath);
+			const { data } = await uploadFirmware(client, input);
+
+			presenter.emit(data, () => {
+				presenter.line(`Uploaded "${data.firmwareName}" version ${data.versionName}`);
+				presenter.line(`Firmware ID: ${data.firmwareId}`);
+				presenter.line(`Version ID: ${data.versionId}`);
+				const meta = [data.visibility, data.status].filter(Boolean);
+				if (meta.length > 0) presenter.line(meta.join(' · '));
+				if (data.status === 'PENDING') {
+					presenter.info('\nThe version is pending review and is not public yet.');
+				}
+			});
+		});
 
 	firmware
 		.command('show')
