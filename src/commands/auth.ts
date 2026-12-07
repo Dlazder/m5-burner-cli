@@ -18,7 +18,7 @@ export function registerAuthCommands(program: Command): void {
 			'--password <password>',
 			'password (overrides M5_AUTH_PASSWORD; visible in shell history and process list)',
 		)
-		.option('--remember', 'send rememberMe=true (the web UI "Remember login" option)')
+		.option('--remember', 'request a 7-day token instead of the default 2-hour token (rememberMe=true)')
 		.option('--device-name <name>', 'device name reported to the API', 'm5-burner-cli')
 		.action(
 			async (

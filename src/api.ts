@@ -6,6 +6,7 @@ import {
 	devicesEnvelope,
 	firmwareDetailEnvelope,
 	firmwareListEnvelope,
+	firmwareUpdateEnvelope,
 	firmwareUploadEnvelope,
 	firmwareVersionsEnvelope,
 	loginEnvelope,
@@ -17,6 +18,7 @@ export type {
 	Device,
 	FirmwareDetail,
 	FirmwareSummary,
+	FirmwareUpdateResult,
 	FirmwareUploadResult,
 	FirmwareVersion,
 	LoginResult,
@@ -65,6 +67,10 @@ export class ApiClient {
 
 	postForm<T>(path: string, schema: z.ZodType<T>, form: FormData, timeoutMs?: number): Promise<T> {
 		return this.request('POST', path, schema, { form, timeoutMs });
+	}
+
+	patchForm<T>(path: string, schema: z.ZodType<T>, form: FormData, timeoutMs?: number): Promise<T> {
+		return this.request('PATCH', path, schema, { form, timeoutMs });
 	}
 
 	private async request<T>(
@@ -254,6 +260,38 @@ export function uploadFirmware(client: ApiClient, input: FirmwareUploadInput) {
 	}
 
 	return client.postForm('/firmwares', firmwareUploadEnvelope, form, UPLOAD_TIMEOUT_MS);
+}
+
+export interface FirmwareUpdateInput {
+	firmwareName?: string;
+	firmwareDescription?: string;
+	categoryIds?: string[];
+	deviceIds?: string[];
+}
+
+/**
+ * Updates the data shared by every version of a firmware (its "public data").
+ * Fields left undefined are not sent, so they keep their current value.
+ */
+export function updateFirmware(client: ApiClient, firmwareId: string, input: FirmwareUpdateInput) {
+	const form = new FormData();
+
+	if (input.firmwareName !== undefined) form.append('firmwareName', input.firmwareName);
+	if (input.firmwareDescription !== undefined) {
+		// The API expects a structured Markdown document, not plain text.
+		form.append(
+			'firmwareDescription',
+			JSON.stringify({ format: 'markdown', content: input.firmwareDescription.trim() }),
+		);
+	}
+	if (input.categoryIds !== undefined && input.categoryIds.length > 0) {
+		form.append('categoryIds', JSON.stringify(input.categoryIds));
+	}
+	if (input.deviceIds !== undefined) {
+		form.append('deviceIds', JSON.stringify(input.deviceIds));
+	}
+
+	return client.patchForm(`/firmwares/${encodeURIComponent(firmwareId)}`, firmwareUpdateEnvelope, form);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

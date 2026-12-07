@@ -50,5 +50,38 @@ m5burner firmware upload ./firmware.json
 | `versionDescription` | no | Markdown; only sent when present. |
 | `visibility` | no | `PUBLIC` or `PRIVATE`; defaults to `PRIVATE`. |
 
-Ids must be strings because M5Burner ids are 19-digit values and would lose
-precision as JavaScript numbers.
+### Updating firmware public data
+
+The name, description, categories, and supported devices are shared by every
+version of a firmware. Write them in a JSON manifest and run:
+
+```bash
+m5burner firmware update ./firmware-update.json
+```
+
+```json
+{
+  "firmwareId": "1897200000000003462",
+  "firmwareName": "Crystal firmware for CARDPUTER (ADV/v1.1)",
+  "firmwareDescription": "Multifunctional firmware for pentesting and everyday use.",
+  "categoryIds": ["1897000000000000001", "2190000000000000001"],
+  "deviceIds": ["1897100000000000005", "2093000000000000012"]
+}
+```
+
+New values overwrite old ones. Fields omitted from the manifest are left
+unchanged. `categoryIds` and `deviceIds` overwrite the whole list, so include
+all values you want to keep. `firmwareDescription` is Markdown, and an empty
+string clears it.
+
+| Field | Required | Notes |
+| - | - | - |
+| `firmwareId` | yes | Numeric id as a string. |
+| `firmwareName` | no | New firmware name. |
+| `firmwareDescription` | no | Markdown shared by all versions. |
+| `categoryIds` | no | Non-empty array of numeric ids as strings; replaces the list. |
+| `deviceIds` | no | Non-empty array of numeric ids as strings; replaces the list. |
+
+The manifest must contain `firmwareId` and at least one other field. Ids are
+strings because M5Burner ids are 19-digit values and would lose precision as
+JavaScript numbers.

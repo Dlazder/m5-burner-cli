@@ -156,6 +156,11 @@ function listEnvelope<T extends z.ZodType>(row: T) {
 
 export const firmwareDetailEnvelope = detailEnvelope(firmwareDetailSchema);
 export const firmwareUploadEnvelope = detailEnvelope(firmwareUploadResultSchema);
+// PATCH responses only guarantee the standard envelope; some endpoints omit data.
+export const firmwareUpdateEnvelope = z.looseObject({
+	...envelopeShape,
+	data: z.unknown().optional(),
+});
 export const firmwareVersionsEnvelope = detailEnvelope(z.array(firmwareVersionSchema));
 export const userEnvelope = detailEnvelope(userSchema);
 export const loginEnvelope = detailEnvelope(loginResultSchema);
@@ -179,6 +184,7 @@ export type Category = z.infer<typeof categorySchema>;
 export type Device = z.infer<typeof deviceSchema>;
 export type FirmwareSummary = z.infer<typeof firmwareSummarySchema>;
 export type FirmwareDetail = z.infer<typeof firmwareDetailSchema>;
+export type FirmwareUpdateResult = z.infer<typeof firmwareUpdateEnvelope>;
 export type FirmwareUploadResult = z.infer<typeof firmwareUploadResultSchema>;
 export type FirmwareVersion = z.infer<typeof firmwareVersionSchema>;
 export type LoginResult = z.infer<typeof loginResultSchema>;

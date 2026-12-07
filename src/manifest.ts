@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { basename, dirname, extname, resolve } from 'node:path';
 import { z } from 'zod';
-import type { FirmwareUploadInput } from './api.js';
+import type { FirmwareUpdateInput, FirmwareUploadInput } from './api.js';
 import { CliError } from './errors.js';
 
 const visibilitySchema = z
@@ -30,43 +30,37 @@ const manifestSchema = z.looseObject({
 	coverFile: z.string().min(1).optional(),
 });
 
+const updateManifestSchema = z
+	.looseObject({
+		firmwareId: z.string().regex(/^\d+$/, 'expected a numeric id'),
+		firmwareName: z.string().trim().min(1).optional(),
+		firmwareDescription: z.string().optional(),
+		categoryIds: z.array(z.string().regex(/^\d+$/, 'expected a numeric id')).min(1).optional(),
+		deviceIds: z.array(z.string().regex(/^\d+$/, 'expected a numeric id')).min(1).optional(),
+	})
+	.refine(
+		(value) =>
+			value.firmwareName !== undefined ||
+			value.firmwareDescription !== undefined ||
+			value.categoryIds !== undefined ||
+			value.deviceIds !== undefined,
+		{ message: 'at least one field to update is required' },
+	);
+
+export interface FirmwareUpdateManifest {
+	firmwareId: string;
+	input: FirmwareUpdateInput;
+}
+
 export async function loadFirmwareManifest(path: string): Promise<FirmwareUploadInput> {
 	const manifestPath = resolve(path);
+	const manifest = await readManifest(
+		manifestPath,
+		manifestSchema,
+		'Pass the path to a JSON file, for example "m5burner firmware upload ./firmware.json".',
+		'Check the "firmware upload" manifest schema in the README.',
+	);
 
-	let raw: string;
-	try {
-		raw = await readFile(manifestPath, 'utf8');
-	} catch (error) {
-		throw new CliError(`Cannot read manifest "${manifestPath}"`, {
-			code: 'MANIFEST_READ_ERROR',
-			exitCode: 5,
-			hint: 'Pass the path to a JSON file, for example "m5burner firmware upload ./firmware.json".',
-			cause: error,
-		});
-	}
-
-	let json: unknown;
-	try {
-		json = JSON.parse(raw);
-	} catch (error) {
-		throw new CliError(`Manifest "${manifestPath}" is not valid JSON`, {
-			code: 'INVALID_MANIFEST_JSON',
-			exitCode: 5,
-			cause: error,
-		});
-	}
-
-	const parsed = manifestSchema.safeParse(json);
-	if (!parsed.success) {
-		throw new CliError(`Manifest "${manifestPath}" is invalid`, {
-			code: 'INVALID_MANIFEST',
-			exitCode: 5,
-			details: parsed.error.issues,
-			hint: 'Check the "firmware upload" manifest schema in the README.',
-		});
-	}
-
-	const manifest = parsed.data;
 	const baseDir = dirname(manifestPath);
 	const binPath = resolve(baseDir, manifest.binFile);
 	const binFile = await readBlob(binPath, 'application/octet-stream');
@@ -92,6 +86,68 @@ export async function loadFirmwareManifest(path: string): Promise<FirmwareUpload
 		coverFile,
 		coverFileName,
 	};
+}
+
+export async function loadFirmwareUpdateManifest(path: string): Promise<FirmwareUpdateManifest> {
+	const manifestPath = resolve(path);
+	const manifest = await readManifest(
+		manifestPath,
+		updateManifestSchema,
+		'Pass the path to a JSON file, for example "m5burner firmware update ./firmware-update.json".',
+		'Check the "firmware update" manifest schema in the README.',
+	);
+
+	const input: FirmwareUpdateInput = {};
+	if (manifest.firmwareName !== undefined) input.firmwareName = manifest.firmwareName;
+	if (manifest.firmwareDescription !== undefined) {
+		input.firmwareDescription = manifest.firmwareDescription;
+	}
+	if (manifest.categoryIds !== undefined) input.categoryIds = manifest.categoryIds;
+	if (manifest.deviceIds !== undefined) input.deviceIds = manifest.deviceIds;
+
+	return { firmwareId: manifest.firmwareId, input };
+}
+
+async function readManifest<T extends z.ZodType>(
+	manifestPath: string,
+	schema: T,
+	readHint: string,
+	invalidHint: string,
+): Promise<z.infer<T>> {
+	let raw: string;
+	try {
+		raw = await readFile(manifestPath, 'utf8');
+	} catch (error) {
+		throw new CliError(`Cannot read manifest "${manifestPath}"`, {
+			code: 'MANIFEST_READ_ERROR',
+			exitCode: 5,
+			hint: readHint,
+			cause: error,
+		});
+	}
+
+	let json: unknown;
+	try {
+		json = JSON.parse(raw);
+	} catch (error) {
+		throw new CliError(`Manifest "${manifestPath}" is not valid JSON`, {
+			code: 'INVALID_MANIFEST_JSON',
+			exitCode: 5,
+			cause: error,
+		});
+	}
+
+	const parsed = schema.safeParse(json);
+	if (!parsed.success) {
+		throw new CliError(`Manifest "${manifestPath}" is invalid`, {
+			code: 'INVALID_MANIFEST',
+			exitCode: 5,
+			details: parsed.error.issues,
+			hint: invalidHint,
+		});
+	}
+
+	return parsed.data;
 }
 
 async function readBlob(path: string, type: string): Promise<Blob> {

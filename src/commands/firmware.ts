@@ -5,6 +5,7 @@ import {
 	listCategories,
 	listDevices,
 	listFirmwares,
+	updateFirmware,
 	uploadFirmware,
 	type ApiClient,
 	type FirmwareDetail,
@@ -12,7 +13,7 @@ import {
 	type FirmwareSummary,
 } from '../api.js';
 import { CliError } from '../errors.js';
-import { loadFirmwareManifest } from '../manifest.js';
+import { loadFirmwareManifest, loadFirmwareUpdateManifest } from '../manifest.js';
 import { createClient, resolveGlobals } from '../runtime.js';
 import {
 	Presenter,
@@ -148,6 +149,23 @@ export function registerFirmwareCommands(program: Command): void {
 				if (data.status === 'PENDING') {
 					presenter.info('\nThe version is pending review and is not public yet.');
 				}
+			});
+		});
+
+	firmware
+		.command('update')
+		.description('Update the public data shared by all versions of a firmware from a JSON manifest')
+		.argument('<manifest>', 'path to a JSON manifest')
+		.action(async (manifestPath: string, _flags: unknown, command: Command) => {
+			const globals = resolveGlobals(command);
+			const presenter = new Presenter(globals);
+			const client = createClient(globals, true);
+
+			const { firmwareId, input } = await loadFirmwareUpdateManifest(manifestPath);
+			const result = await updateFirmware(client, firmwareId, input);
+
+			presenter.emit(result, () => {
+				presenter.line(result.msg.trim() || `Updated firmware ${firmwareId}`);
 			});
 		});
 
