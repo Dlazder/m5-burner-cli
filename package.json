@@ -1,9 +1,18 @@
 {
 	"name": "m5-burner-cli",
-	"version": "0.1.0",
+	"version": "1.0.0",
 	"description": "Command-line client for the M5Burner firmware registry",
 	"type": "module",
 	"license": "MIT",
+	"author": "Dlazder",
+	"homepage": "https://github.com/Dlazder/m5-burner-cli",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/Dlazder/m5-burner-cli.git"
+	},
+	"bugs": {
+		"url": "https://github.com/Dlazder/m5-burner-cli/issues"
+	},
 	"bin": {
 		"m5burner": "./dist/main.js",
 		"m5b": "./dist/main.js"
@@ -18,7 +27,8 @@
 		"build": "tsup",
 		"dev": "tsup --watch",
 		"typecheck": "tsc --noEmit",
-		"prepublishOnly": "npm run build"
+		"prepack": "npm run build",
+		"prepublishOnly": "npm run typecheck"
 	},
 	"keywords": [
 		"m5stack",

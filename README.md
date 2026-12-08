@@ -95,3 +95,7 @@ string clears it.
 The manifest must contain `firmwareId` and at least one other field. Numeric
 ids must be strings because M5Burner ids are 19-digit values and would lose
 precision as JavaScript numbers.
+
+## License
+
+MIT © Dlazder
