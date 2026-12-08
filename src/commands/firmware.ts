@@ -2,18 +2,16 @@ import type { Command } from 'commander';
 import {
 	getFirmware,
 	getFirmwareVersions,
-	listCategories,
-	listDevices,
 	listFirmwares,
 	updateFirmware,
 	uploadFirmware,
-	type ApiClient,
 	type FirmwareDetail,
 	type FirmwareSort,
 	type FirmwareSummary,
 } from '../api.js';
 import { CliError } from '../errors.js';
 import { loadFirmwareManifest, loadFirmwareUpdateManifest } from '../manifest.js';
+import { resolveCategoryId, resolveCategoryIds, resolveDeviceId, resolveDeviceIds } from '../resolve.js';
 import { createClient, resolveGlobals } from '../runtime.js';
 import {
 	Presenter,
@@ -138,6 +136,13 @@ export function registerFirmwareCommands(program: Command): void {
 			const client = createClient(globals, true);
 
 			const input = await loadFirmwareManifest(manifestPath);
+			const [categoryIds, deviceIds] = await Promise.all([
+				resolveCategoryIds(client, input.categoryIds),
+				resolveDeviceIds(client, input.deviceIds),
+			]);
+			input.categoryIds = categoryIds;
+			input.deviceIds = deviceIds;
+
 			const { data } = await uploadFirmware(client, input);
 
 			presenter.emit(data, () => {
@@ -162,6 +167,13 @@ export function registerFirmwareCommands(program: Command): void {
 			const client = createClient(globals, true);
 
 			const { firmwareId, input } = await loadFirmwareUpdateManifest(manifestPath);
+			const [categoryIds, deviceIds] = await Promise.all([
+				input.categoryIds ? resolveCategoryIds(client, input.categoryIds) : undefined,
+				input.deviceIds ? resolveDeviceIds(client, input.deviceIds) : undefined,
+			]);
+			if (categoryIds) input.categoryIds = categoryIds;
+			if (deviceIds) input.deviceIds = deviceIds;
+
 			const result = await updateFirmware(client, firmwareId, input);
 
 			presenter.emit(result, () => {
@@ -260,55 +272,6 @@ function requireNumericId(value: string, label: string): string {
 		});
 	}
 	return value;
-}
-
-async function resolveCategoryId(client: ApiClient, value: string): Promise<string> {
-	if (/^\d+$/.test(value)) return value;
-
-	const { data: categories } = await listCategories(client);
-	const needle = normalize(value);
-	const match = categories.find(
-		(category) =>
-			normalize(category.categoryId) === needle ||
-			normalize(category.categoryCode) === needle ||
-			normalize(category.categoryName) === needle,
-	);
-
-	if (!match) {
-		throw new CliError(`Unknown category "${value}"`, {
-			code: 'UNKNOWN_CATEGORY',
-			exitCode: 5,
-			hint: 'Run "m5burner category list" to see available categories.',
-		});
-	}
-	return match.categoryId;
-}
-
-async function resolveDeviceId(client: ApiClient, value: string): Promise<string> {
-	if (/^\d+$/.test(value)) return value;
-
-	const { data: devices } = await listDevices(client);
-	const needle = normalize(value);
-	const match = devices.find(
-		(device) =>
-			normalize(device.deviceId) === needle ||
-			normalize(device.deviceCode) === needle ||
-			normalize(device.deviceSlug) === needle ||
-			normalize(device.deviceName) === needle,
-	);
-
-	if (!match) {
-		throw new CliError(`Unknown device "${value}"`, {
-			code: 'UNKNOWN_DEVICE',
-			exitCode: 5,
-			hint: 'Run "m5burner device list" to see supported devices.',
-		});
-	}
-	return match.deviceId;
-}
-
-function normalize(value: string): string {
-	return value.toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
 // Human rendering

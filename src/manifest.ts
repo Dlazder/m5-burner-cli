@@ -18,11 +18,15 @@ const optionalText = z
 		return trimmed ? trimmed : undefined;
 	});
 
+// Numeric ids, category codes, device codes, and device slugs are resolved
+// later, so the schema only requires a non-empty value.
+const referenceSchema = z.string().trim().min(1);
+
 const manifestSchema = z.looseObject({
 	firmwareName: z.string().trim().min(1),
 	versionName: z.string().trim().min(1),
-	categoryIds: z.array(z.string().regex(/^\d+$/, 'expected a numeric id')).min(1),
-	deviceIds: z.array(z.string().regex(/^\d+$/, 'expected a numeric id')).min(1),
+	categoryIds: z.array(referenceSchema).min(1),
+	deviceIds: z.array(referenceSchema).min(1),
 	visibility: visibilitySchema,
 	sourceUrl: optionalText,
 	versionDescription: z.string().optional(),
@@ -35,8 +39,8 @@ const updateManifestSchema = z
 		firmwareId: z.string().regex(/^\d+$/, 'expected a numeric id'),
 		firmwareName: z.string().trim().min(1).optional(),
 		firmwareDescription: z.string().optional(),
-		categoryIds: z.array(z.string().regex(/^\d+$/, 'expected a numeric id')).min(1).optional(),
-		deviceIds: z.array(z.string().regex(/^\d+$/, 'expected a numeric id')).min(1).optional(),
+		categoryIds: z.array(referenceSchema).min(1).optional(),
+		deviceIds: z.array(referenceSchema).min(1).optional(),
 	})
 	.refine(
 		(value) =>
