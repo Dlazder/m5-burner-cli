@@ -27,7 +27,7 @@ export function resolveGlobals(command: Command): GlobalOptions {
 		});
 	}
 
-	const apiUrl = String(flags.apiUrl ?? process.env.M5_BURNER_API_URL ?? DEFAULT_API_URL).trim();
+	const apiUrl = String(process.env.M5_BURNER_API_URL ?? DEFAULT_API_URL).trim();
 	if (!isHttpUrl(apiUrl)) {
 		throw new CliError(`Invalid API URL "${apiUrl}"`, {
 			code: 'INVALID_API_URL',

@@ -14,7 +14,6 @@ function createProgram(): Command {
 		.description('Browse the M5Burner firmware registry. Alias: m5b.')
 		.version(VERSION)
 		.option('--token <token>', 'access token (or set M5_BURNER_TOKEN)')
-		.option('--api-url <url>', 'API base URL (or set M5_BURNER_API_URL)')
 		.option('--json', 'print machine-readable JSON')
 		.option('--lang <language>', 'API language: EN, CN, JP', 'EN')
 		.option('--verbose', 'print stack traces and extra diagnostics')

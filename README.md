@@ -100,13 +100,6 @@ npx -y m5-burner-cli device list
 ### GitHub Actions
 
 ```yml
-name: Publish firmware
-
-on:
-  workflow_dispatch:
-  push:
-    tags: ["v*"]
-
 jobs:
   publish:
     runs-on: ubuntu-latest
@@ -114,6 +107,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v6.0.2
+
+        # build your firmware
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -131,6 +126,8 @@ jobs:
 
 I recommend adding `M5_AUTH_EMAIL` and `M5_AUTH_PASSWORD` to the environment variables. m5-burner-cli will read them automatically when you run the login command.
 You can also just add a token, but it expires after 2 hours or after 7 days if you received it using the `--remember` flag.
+
+You can also look at a real example of use in the project https://github.com/Dlazder/m5_crystal_firmware
 
 ## Browsing firmware
 
