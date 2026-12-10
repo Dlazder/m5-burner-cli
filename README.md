@@ -1,10 +1,8 @@
 # m5-burner-cli
 
-Unofficial command-line client for the [M5Burner](https://burner.m5stack.com)
-firmware registry. Publish firmware and manage its public data from your
-terminal or a CI/CD pipeline.
+Unofficial command-line client for the [M5Burner](https://burner.m5stack.com). The main goal is to automate the publication of firmware from the CI/CD pipeline.
 
-[Authentication](#authentication) - [Publishing firmware](#publishing-firmware) - [Updating firmware](#updating-firmware) - [CI](#ci) - [Browsing](#browsing-firmware) - [Manifests](#manifests) - [Environment](#environment-and-global-flags)
+[Authentication](#authentication) - [Publishing firmware](#publishing-firmware) - [Updating firmware](#updating-firmware) - [CI](#CI integration) - [Browsing](#browsing-firmware) - [Manifests](#manifests) - [Environment](#environment-and-global-flags)
 
 ## Authentication
 
@@ -12,8 +10,7 @@ terminal or a CI/CD pipeline.
 export M5_BURNER_TOKEN="$(npx -y m5-burner-cli auth login --email you@example.com --password 'your-password')"
 ```
 
-`auth login` prints only the token, so it can be assigned directly. You can
-also set `M5_AUTH_EMAIL` and `M5_AUTH_PASSWORD` and omit the flags:
+You can also set `M5_AUTH_EMAIL` and `M5_AUTH_PASSWORD` and omit the flags:
 
 ```bash
 export M5_AUTH_EMAIL="you@example.com"
@@ -21,13 +18,11 @@ export M5_AUTH_PASSWORD="your-password"
 export M5_BURNER_TOKEN="$(npx -y m5-burner-cli auth login)"
 ```
 
-Tokens are valid for 2 hours by default. Pass `--remember` to request a 7-day
-token. In CI, pass credentials through environment variables: `--password` is
-visible in the process list and shell history.
+Tokens are valid for 2 hours by default. Pass `--remember` to request a 7-day token.
 
 ## Publishing firmware
 
-Create a manifest
+Create a json file like this:
 
 ```json
 // firmware-manifest.json
@@ -55,16 +50,16 @@ npx -y m5-burner-cli device list
 npx -y m5-burner-cli firmware upload ./firmware-manifest.json
 ```
 
-See [Manifests](#manifests) for all manifest fields.
+[Description](#manifests) of all manifest fields.
 
 ## Updating firmware
 
-Use the Firmware ID printed by `firmware upload`. The firmware name,
-description, categories, and supported devices are shared by every version.
+The firmware name, description, categories, and supported devices are shared by every version.
 
-Create a manifest (`firmware-update.json`):
+Create a json file like this:
 
 ```json
+// firmware-public-data.json
 {
   "firmwareId": "1897200000000003462",
   "firmwareName": "Crystal firmware for CARDPUTER (ADV/v1.1)",
@@ -76,10 +71,10 @@ Create a manifest (`firmware-update.json`):
 
 ```bash
 # Update public data shared by all versions
-npx -y m5-burner-cli firmware update ./firmware-update.json
+npx -y m5-burner-cli firmware update ./firmware-public-data.json
 ```
 
-See [Manifests](#manifests) for all manifest fields and overwrite rules.
+[Description](#manifests) of all manifest fields.
 
 <!-- ## Commands
 
@@ -95,9 +90,9 @@ npx -y m5-burner-cli category list
 npx -y m5-burner-cli device list
 ``` -->
 
-## CI
+## CI integration
 
-### GitHub Actions
+Example fragment:
 
 ```yml
 jobs:
@@ -105,15 +100,13 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7
 
-        # build your firmware
+      # build your firmware here
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
 
       - name: Publish to M5Burner
         env:
@@ -127,7 +120,7 @@ jobs:
 I recommend adding `M5_AUTH_EMAIL` and `M5_AUTH_PASSWORD` to the environment variables. m5-burner-cli will read them automatically when you run the login command.
 You can also just add a token, but it expires after 2 hours or after 7 days if you received it using the `--remember` flag.
 
-You can also look at a real example of use in the project https://github.com/Dlazder/m5_crystal_firmware
+You can also look at a real example of use in the project <https://github.com/Dlazder/m5_crystal_firmware>
 
 ## Browsing firmware
 
@@ -137,13 +130,13 @@ npx -y m5-burner-cli firmware list --device STICKS3 --sort downloads
 npx -y m5-burner-cli firmware show 1897200000000003462
 npx -y m5-burner-cli firmware versions 1897200000000003462
 
-# for filters, sorting, and pagination
+# commands for filters, sorting, and pagination
 npx -y m5-burner-cli --help
 ```
 
 ## Manifests
 
-Full field reference for the manifests used above.
+This describes each field for the manifests that are used by the `firmware upload` and `firmware update` commands.
 
 ### Upload manifest
 
@@ -169,22 +162,17 @@ Full field reference for the manifests used above.
 | `categoryIds` | no | Non-empty array of category codes or numeric ids; replaces the whole list. |
 | `deviceIds` | no | Non-empty array of device codes, slugs, or numeric ids; replaces the whole list. |
 
-The manifest must contain `firmwareId` and at least one field to update. Fields
-that are omitted are left unchanged. `categoryIds` and `deviceIds` replace the
-whole list, so include every value you want to keep.
+The manifest must contain at least one field to update.
+Fields that are omitted are left unchanged.
+`categoryIds` and `deviceIds` replace the whole list, so include every value you want to keep.
 
-Numeric ids must be strings: M5Burner ids are 19-digit values and would lose
-precision as JavaScript numbers.
+Numeric ids must be strings: M5Burner ids are 19-digit values and would lose precision as JavaScript numbers.
 
 ## Environment and global flags
-
-Examples use POSIX shell syntax. In PowerShell, set variables with
-`$env:M5_BURNER_TOKEN = "..."`.
 
 | Variable | Description |
 | - | - |
 | `M5_BURNER_TOKEN` | Access token used by authenticated commands. |
-| `M5_BURNER_API_URL` | API base URL. Default `https://burner.m5stack.com/api/v1`. |
 | `M5_AUTH_EMAIL` | Email used by `auth login` when `--email` is omitted. |
 | `M5_AUTH_PASSWORD` | Password used by `auth login` when `--password` is omitted. |
 
@@ -207,6 +195,5 @@ Exit codes are stable for scripting:
 | `4` | Network or API error. |
 | `5` | Invalid input, manifest, or arguments. |
 | `6` | Conflict (for example, an existing resource). |
-
 
 Create an issue if you have any problems or questions.

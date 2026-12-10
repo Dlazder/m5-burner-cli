@@ -2,7 +2,7 @@ import type { Command } from 'commander';
 import { ApiClient } from './api.js';
 import { CliError } from './errors.js';
 
-const DEFAULT_API_URL = 'https://burner.m5stack.com/api/v1';
+const API_URL = 'https://burner.m5stack.com/api/v1';
 
 export type Language = 'EN' | 'CN' | 'JP';
 
@@ -12,7 +12,6 @@ export interface GlobalOptions {
 	verbose: boolean;
 	lang: Language;
 	token?: string;
-	apiUrl: string;
 }
 
 export function resolveGlobals(command: Command): GlobalOptions {
@@ -27,15 +26,6 @@ export function resolveGlobals(command: Command): GlobalOptions {
 		});
 	}
 
-	const apiUrl = String(process.env.M5_BURNER_API_URL ?? DEFAULT_API_URL).trim();
-	if (!isHttpUrl(apiUrl)) {
-		throw new CliError(`Invalid API URL "${apiUrl}"`, {
-			code: 'INVALID_API_URL',
-			exitCode: 5,
-			hint: 'Expected an absolute http(s) URL, for example https://burner.m5stack.com/api/v1.',
-		});
-	}
-
 	const token = readToken(flags.token) ?? readToken(process.env.M5_BURNER_TOKEN);
 
 	return {
@@ -44,7 +34,6 @@ export function resolveGlobals(command: Command): GlobalOptions {
 		verbose: Boolean(flags.verbose),
 		lang,
 		token,
-		apiUrl,
 	};
 }
 
@@ -58,7 +47,7 @@ export function createClient(globals: GlobalOptions, requireAuth = false): ApiCl
 	}
 
 	return new ApiClient({
-		baseUrl: globals.apiUrl,
+		baseUrl: API_URL,
 		token: globals.token,
 		language: globals.lang,
 	});
@@ -70,11 +59,3 @@ function readToken(value: unknown): string | undefined {
 	return token.length > 0 ? token : undefined;
 }
 
-function isHttpUrl(value: string): boolean {
-	try {
-		const url = new URL(value);
-		return url.protocol === 'http:' || url.protocol === 'https:';
-	} catch {
-		return false;
-	}
-}
