@@ -2,6 +2,13 @@ import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
 import { ApiError, CliError } from './errors.js';
 import {
+	createSigningSession,
+	isSigningSessionFresh,
+	SIGNING_SESSION_PATH,
+	signRequest,
+	type SigningSession,
+} from './signing.js';
+import {
 	categoriesEnvelope,
 	devicesEnvelope,
 	firmwareDetailEnvelope,
@@ -10,6 +17,7 @@ import {
 	firmwareUploadEnvelope,
 	firmwareVersionsEnvelope,
 	loginEnvelope,
+	requestSecuritySessionEnvelope,
 	userEnvelope,
 } from './types.js';
 
@@ -49,6 +57,8 @@ export class ApiClient {
 	private readonly token?: string;
 	private readonly language: string;
 	private readonly timeoutMs: number;
+	private signingSession?: SigningSession;
+	private signingSessionPromise?: Promise<SigningSession>;
 
 	constructor(options: ApiClientOptions) {
 		this.baseUrl = options.baseUrl.replace(/\/+$/, '');
@@ -79,7 +89,7 @@ export class ApiClient {
 		schema: z.ZodType<T>,
 		options: { query?: QueryParams; body?: unknown; form?: FormData; timeoutMs?: number } = {},
 	): Promise<T> {
-		const url = this.buildUrl(path, options.query);
+		const url = new URL(this.buildUrl(path, options.query));
 
 		const headers: Record<string, string> = {
 			accept: 'application/json',
@@ -91,26 +101,109 @@ export class ApiClient {
 		const hasJsonBody = options.form === undefined && options.body !== undefined;
 		if (hasJsonBody) headers['content-type'] = 'application/json';
 
+		const body =
+			options.form ?? (hasJsonBody ? JSON.stringify(options.body) : undefined);
 		const timeoutMs = options.timeoutMs ?? this.timeoutMs;
+
+		// Signed requests can be rejected when the session or clock expires. In
+		// that case invalidate the session and retry once with a fresh one.
+		for (let attempt = 0; ; attempt += 1) {
+			const session = await this.getSigningSession(attempt > 0);
+			await signRequest({ method, url, headers, body, session });
+
+			let response: Response;
+			try {
+				response = await fetch(url, {
+					method,
+					headers,
+					body,
+					signal: AbortSignal.timeout(timeoutMs),
+				});
+			} catch (error) {
+				throw networkError(error, method, url, timeoutMs);
+			}
+
+			const text = await response.text();
+			let payload: unknown;
+			try {
+				payload = text.length === 0 ? undefined : JSON.parse(text);
+			} catch (error) {
+				throw new CliError(`The API returned invalid JSON for ${method} ${url}`, {
+					code: 'INVALID_RESPONSE',
+					exitCode: 4,
+					details: { status: response.status, body: text.slice(0, 500) },
+					cause: error,
+				});
+			}
+
+			const record = isRecord(payload) ? payload : undefined;
+			const apiCode = typeof record?.code === 'number' ? record.code : undefined;
+			const apiMessage = typeof record?.msg === 'string' ? record.msg : '';
+			const requestId = typeof record?.requestId === 'string' ? record.requestId : undefined;
+			const errorCode =
+				isRecord(record?.data) && typeof record.data.errorCode === 'string'
+					? record.data.errorCode
+					: undefined;
+
+			if (!response.ok || (apiCode !== undefined && apiCode >= 400)) {
+				if (attempt === 0 && response.status === 403 && isExpiredSigningError(errorCode)) {
+					this.signingSession = undefined;
+					continue;
+				}
+				throw new ApiError(apiMessage || `${response.status} ${response.statusText}`.trim(), {
+					status: response.status >= 400 ? response.status : (apiCode ?? 500),
+					apiCode,
+					errorCode,
+					requestId,
+				});
+			}
+
+			const parsed = schema.safeParse(payload);
+			if (!parsed.success) {
+				throw new CliError(`Unexpected API response shape for ${method} ${url}`, {
+					code: 'INVALID_RESPONSE',
+					exitCode: 4,
+					details: { issues: parsed.error.issues, requestId },
+				});
+			}
+
+			return parsed.data;
+		}
+	}
+
+	/** Returns a cached signing session, fetching a new one when needed. */
+	private getSigningSession(force = false): Promise<SigningSession> {
+		if (force) this.signingSession = undefined;
+		if (this.signingSession && isSigningSessionFresh(this.signingSession)) {
+			return Promise.resolve(this.signingSession);
+		}
+		if (!this.signingSessionPromise) {
+			this.signingSessionPromise = this.fetchSigningSession()
+				.then((session) => {
+					this.signingSession = session;
+					return session;
+				})
+				.finally(() => {
+					this.signingSessionPromise = undefined;
+				});
+		}
+		return this.signingSessionPromise;
+	}
+
+	private async fetchSigningSession(): Promise<SigningSession> {
+		const url = new URL(this.buildUrl(SIGNING_SESSION_PATH));
+		const headers = { accept: 'application/json', 'content-type': 'application/json' };
+		const timeoutMs = this.timeoutMs;
+
 		let response: Response;
 		try {
 			response = await fetch(url, {
-				method,
+				method: 'POST',
 				headers,
-				body: options.form ?? (hasJsonBody ? JSON.stringify(options.body) : undefined),
 				signal: AbortSignal.timeout(timeoutMs),
 			});
 		} catch (error) {
-			const reason = error instanceof Error ? error.message : String(error);
-			const timedOut = error instanceof Error && error.name === 'TimeoutError';
-			throw new CliError(
-				timedOut ? `Request timed out after ${timeoutMs} ms: ${method} ${url}` : `Cannot reach ${url}: ${reason}`,
-				{
-					code: timedOut ? 'REQUEST_TIMEOUT' : 'NETWORK_ERROR',
-					exitCode: 4,
-					cause: error,
-				},
-			);
+			throw networkError(error, 'POST', url, timeoutMs);
 		}
 
 		const text = await response.text();
@@ -118,7 +211,7 @@ export class ApiClient {
 		try {
 			payload = text.length === 0 ? undefined : JSON.parse(text);
 		} catch (error) {
-			throw new CliError(`The API returned invalid JSON for ${method} ${url}`, {
+			throw new CliError(`The API returned invalid JSON for POST ${url}`, {
 				code: 'INVALID_RESPONSE',
 				exitCode: 4,
 				details: { status: response.status, body: text.slice(0, 500) },
@@ -130,28 +223,25 @@ export class ApiClient {
 		const apiCode = typeof record?.code === 'number' ? record.code : undefined;
 		const apiMessage = typeof record?.msg === 'string' ? record.msg : '';
 		const requestId = typeof record?.requestId === 'string' ? record.requestId : undefined;
-		const errorCode =
-			isRecord(record?.data) && typeof record.data.errorCode === 'string' ? record.data.errorCode : undefined;
 
 		if (!response.ok || (apiCode !== undefined && apiCode >= 400)) {
 			throw new ApiError(apiMessage || `${response.status} ${response.statusText}`.trim(), {
 				status: response.status >= 400 ? response.status : (apiCode ?? 500),
 				apiCode,
-				errorCode,
 				requestId,
 			});
 		}
 
-		const parsed = schema.safeParse(payload);
+		const parsed = requestSecuritySessionEnvelope.safeParse(payload);
 		if (!parsed.success) {
-			throw new CliError(`Unexpected API response shape for ${method} ${url}`, {
+			throw new CliError(`Unexpected API response shape for POST ${url}`, {
 				code: 'INVALID_RESPONSE',
 				exitCode: 4,
 				details: { issues: parsed.error.issues, requestId },
 			});
 		}
 
-		return parsed.data;
+		return createSigningSession(parsed.data.data);
 	}
 
 	private buildUrl(path: string, query?: QueryParams): string {
@@ -292,6 +382,23 @@ export function updateFirmware(client: ApiClient, firmwareId: string, input: Fir
 	}
 
 	return client.patchForm(`/firmwares/${encodeURIComponent(firmwareId)}`, firmwareUpdateEnvelope, form);
+}
+
+function networkError(error: unknown, method: string, url: URL, timeoutMs: number): CliError {
+	const reason = error instanceof Error ? error.message : String(error);
+	const timedOut = error instanceof Error && error.name === 'TimeoutError';
+	return new CliError(
+		timedOut ? `Request timed out after ${timeoutMs} ms: ${method} ${url}` : `Cannot reach ${url}: ${reason}`,
+		{
+			code: timedOut ? 'REQUEST_TIMEOUT' : 'NETWORK_ERROR',
+			exitCode: 4,
+			cause: error,
+		},
+	);
+}
+
+function isExpiredSigningError(errorCode: string | undefined): boolean {
+	return errorCode === 'REQUEST_SIGNING_SESSION_EXPIRED' || errorCode === 'REQUEST_TIMESTAMP_EXPIRED';
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

@@ -2,7 +2,7 @@
 
 Unofficial command-line client for the [M5Burner](https://burner.m5stack.com). The main goal is to automate the publication of firmware from the CI/CD pipeline.
 
-[Authentication](#authentication) - [Publishing firmware](#publishing-firmware) - [Updating firmware](#updating-firmware) - [CI](#CI integration) - [Browsing](#browsing-firmware) - [Manifests](#manifests) - [Environment](#environment-and-global-flags)
+[Authentication](#authentication) - [Publishing firmware](#publishing-firmware) - [Updating firmware](#updating-firmware) - [CI](#ci-integration) - [Browsing](#browsing-firmware) - [Manifests](#manifests) - [Environment](#environment-and-global-flags)
 
 ## Authentication
 

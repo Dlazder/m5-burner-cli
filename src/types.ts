@@ -135,6 +135,14 @@ const loginResultSchema = z.looseObject({
 	user: userSchema.optional(),
 });
 
+const requestSecuritySessionSchema = z.looseObject({
+	sessionId: z.string().regex(/^[\w-]{22}$/, 'expected a 22-character session id'),
+	sessionKey: z.string().regex(/^[\w-]{43}$/, 'expected a 43-character session key'),
+	expiresAt: z.number(),
+	serverTime: z.number(),
+	protocolVersion: z.literal('1'),
+});
+
 // Response envelopes
 // Lists: { code, msg, rows: [...], total, requestId }
 // Detail: { code, msg, data: {...}, requestId }
@@ -164,6 +172,7 @@ export const firmwareUpdateEnvelope = z.looseObject({
 export const firmwareVersionsEnvelope = detailEnvelope(z.array(firmwareVersionSchema));
 export const userEnvelope = detailEnvelope(userSchema);
 export const loginEnvelope = detailEnvelope(loginResultSchema);
+export const requestSecuritySessionEnvelope = detailEnvelope(requestSecuritySessionSchema);
 export const categoriesEnvelope = z.looseObject({
 	...envelopeShape,
 	data: z.array(categorySchema),
