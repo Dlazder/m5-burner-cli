@@ -258,6 +258,7 @@ export interface ListFirmwaresParams {
 	keyword?: string;
 	categoryId?: string;
 	deviceId?: string;
+	chipSeries?: string;
 	official?: boolean;
 	sort?: FirmwareSort;
 	pageNum: number;
@@ -269,6 +270,7 @@ export function listFirmwares(client: ApiClient, params: ListFirmwaresParams) {
 		keyword: params.keyword,
 		categoryId: params.categoryId,
 		deviceId: params.deviceId,
+		chipSeries: params.chipSeries,
 		isOnlyOfficial: params.official,
 		sort: params.sort,
 		pageNum: params.pageNum,
@@ -318,7 +320,9 @@ export interface FirmwareUploadInput {
 	deviceIds: string[];
 	visibility: FirmwareVisibility;
 	sourceUrl?: string;
+	firmwareDescription?: string;
 	versionDescription?: string;
+	uiflowType?: string;
 	binFile: Blob;
 	binFileName: string;
 	coverFile?: Blob;
@@ -337,8 +341,12 @@ export function uploadFirmware(client: ApiClient, input: FirmwareUploadInput) {
 	form.append('firmwareName', input.firmwareName);
 	form.append('versionName', input.versionName);
 	if (input.sourceUrl) form.append('sourceUrl', input.sourceUrl);
+	if (input.uiflowType) form.append('uiflowType', input.uiflowType);
 	form.append('categoryIds', JSON.stringify(input.categoryIds));
 	form.append('deviceIds', JSON.stringify(input.deviceIds));
+
+	const firmwareDescription = markdownField(input.firmwareDescription);
+	if (firmwareDescription) form.append('firmwareDescription', firmwareDescription);
 
 	const versionDescription = markdownField(input.versionDescription);
 	if (versionDescription) form.append('versionDescription', versionDescription);
@@ -355,6 +363,7 @@ export function uploadFirmware(client: ApiClient, input: FirmwareUploadInput) {
 export interface FirmwareUpdateInput {
 	firmwareName?: string;
 	firmwareDescription?: string;
+	uiflowType?: string;
 	categoryIds?: string[];
 	deviceIds?: string[];
 }
@@ -374,6 +383,7 @@ export function updateFirmware(client: ApiClient, firmwareId: string, input: Fir
 			JSON.stringify({ format: 'markdown', content: input.firmwareDescription.trim() }),
 		);
 	}
+	if (input.uiflowType !== undefined) form.append('uiflowType', input.uiflowType);
 	if (input.categoryIds !== undefined && input.categoryIds.length > 0) {
 		form.append('categoryIds', JSON.stringify(input.categoryIds));
 	}

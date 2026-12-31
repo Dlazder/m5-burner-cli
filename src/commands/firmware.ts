@@ -31,6 +31,7 @@ export function registerFirmwareCommands(program: Command): void {
 		.option('--keyword <text>', 'search by name or description')
 		.option('--category <id|code>', 'filter by category id, code, or name')
 		.option('--device <id|slug>', 'filter by device id, code, slug, or name')
+		.option('--chip <chip>', 'filter by chip series, for example ESP32-S3')
 		.option('--official', 'only official firmware')
 		.option('--sort <sort>', 'latest, updated, downloads, downloads-lowest, or likes', 'latest')
 		.option('--page <number>', 'page number (1-based)', '1')
@@ -43,6 +44,7 @@ export function registerFirmwareCommands(program: Command): void {
 					keyword?: string;
 					category?: string;
 					device?: string;
+					chip?: string;
 					official?: boolean;
 					sort?: string;
 					page?: string;
@@ -67,6 +69,7 @@ export function registerFirmwareCommands(program: Command): void {
 					keyword: flags.keyword?.trim() || undefined,
 					categoryId,
 					deviceId,
+					chipSeries: flags.chip?.trim() || undefined,
 					official: Boolean(flags.official),
 					sort,
 				};

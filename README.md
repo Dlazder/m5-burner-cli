@@ -1,5 +1,7 @@
 # m5-burner-cli
 
+[![npm](https://img.shields.io/npm/v/m5-burner-cli.svg)](https://www.npmjs.com/package/m5-burner-cli)
+
 Unofficial command-line client for the [M5Burner](https://burner.m5stack.com). The main goal is to automate the publication of firmware from the CI/CD pipeline.
 
 [Authentication](#authentication) - [Publishing firmware](#publishing-firmware) - [Updating firmware](#updating-firmware) - [CI](#ci-integration) - [Browsing](#browsing-firmware) - [Manifests](#manifests) - [Environment](#environment-and-global-flags)
@@ -127,6 +129,7 @@ You can also look at a real example of use in the project <https://github.com/Dl
 ```bash
 npx -y m5-burner-cli firmware list --keyword crystal
 npx -y m5-burner-cli firmware list --device STICKS3 --sort downloads
+npx -y m5-burner-cli firmware list --chip ESP32-S3
 npx -y m5-burner-cli firmware show 1897200000000003462
 npx -y m5-burner-cli firmware versions 1897200000000003462
 
@@ -149,7 +152,9 @@ This describes each field for the manifests that are used by the `firmware uploa
 | `binFile` | yes | Path to the firmware binary, relative to the manifest. |
 | `coverFile` | no | Path to a cover image (`png`, `jpg`, `jpeg`, `webp`, `gif`), relative to the manifest. |
 | `sourceUrl` | no | Project or source-code URL. |
+| `firmwareDescription` | no | Markdown shared by all versions; used when creating a new firmware. |
 | `versionDescription` | no | Markdown; only sent when present. |
+| `uiflowType` | no | UIFlow type for official UIFlow firmware: `UIFLOW1` or `UIFLOW2`. |
 | `visibility` | no | `PUBLIC` or `PRIVATE` (case-insensitive); defaults to `PRIVATE`. |
 
 ### Update manifest
@@ -159,6 +164,7 @@ This describes each field for the manifests that are used by the `firmware uploa
 | `firmwareId` | yes | Numeric id as a string. |
 | `firmwareName` | no | New firmware name. |
 | `firmwareDescription` | no | Markdown shared by all versions. An empty string clears it. |
+| `uiflowType` | no | UIFlow type for official UIFlow firmware: `UIFLOW1`, `UIFLOW2`, or an empty string to clear it. |
 | `categoryIds` | no | Non-empty array of category codes or numeric ids; replaces the whole list. |
 | `deviceIds` | no | Non-empty array of device codes, slugs, or numeric ids; replaces the whole list. |
 

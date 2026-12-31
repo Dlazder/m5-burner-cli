@@ -10,6 +10,13 @@ const visibilitySchema = z
 	.transform((value) => value?.trim().toUpperCase() || 'PRIVATE')
 	.pipe(z.enum(['PUBLIC', 'PRIVATE']));
 
+const uiflowTypeSchema = z
+	.string()
+	.trim()
+	.transform((value) => value.toUpperCase())
+	.pipe(z.enum(['', 'UIFLOW1', 'UIFLOW2']))
+	.optional();
+
 const optionalText = z
 	.string()
 	.optional()
@@ -28,7 +35,9 @@ const manifestSchema = z.looseObject({
 	categoryIds: z.array(referenceSchema).min(1),
 	deviceIds: z.array(referenceSchema).min(1),
 	visibility: visibilitySchema,
+	uiflowType: uiflowTypeSchema,
 	sourceUrl: optionalText,
+	firmwareDescription: z.string().optional(),
 	versionDescription: z.string().optional(),
 	binFile: z.string().min(1),
 	coverFile: z.string().min(1).optional(),
@@ -39,6 +48,7 @@ const updateManifestSchema = z
 		firmwareId: z.string().regex(/^\d+$/, 'expected a numeric id'),
 		firmwareName: z.string().trim().min(1).optional(),
 		firmwareDescription: z.string().optional(),
+		uiflowType: uiflowTypeSchema,
 		categoryIds: z.array(referenceSchema).min(1).optional(),
 		deviceIds: z.array(referenceSchema).min(1).optional(),
 	})
@@ -46,6 +56,7 @@ const updateManifestSchema = z
 		(value) =>
 			value.firmwareName !== undefined ||
 			value.firmwareDescription !== undefined ||
+			value.uiflowType !== undefined ||
 			value.categoryIds !== undefined ||
 			value.deviceIds !== undefined,
 		{ message: 'at least one field to update is required' },
@@ -83,7 +94,9 @@ export async function loadFirmwareManifest(path: string): Promise<FirmwareUpload
 		categoryIds: manifest.categoryIds,
 		deviceIds: manifest.deviceIds,
 		visibility: manifest.visibility,
+		uiflowType: manifest.uiflowType,
 		sourceUrl: manifest.sourceUrl,
+		firmwareDescription: manifest.firmwareDescription,
 		versionDescription: manifest.versionDescription,
 		binFile,
 		binFileName: basename(binPath),
@@ -106,6 +119,7 @@ export async function loadFirmwareUpdateManifest(path: string): Promise<Firmware
 	if (manifest.firmwareDescription !== undefined) {
 		input.firmwareDescription = manifest.firmwareDescription;
 	}
+	if (manifest.uiflowType !== undefined) input.uiflowType = manifest.uiflowType;
 	if (manifest.categoryIds !== undefined) input.categoryIds = manifest.categoryIds;
 	if (manifest.deviceIds !== undefined) input.deviceIds = manifest.deviceIds;
 
